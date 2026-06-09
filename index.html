@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suivi Tension Artérielle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen p-4">
+    <div class="max-w-4xl mx-auto bg-white shadow-lg rounded-xl p-6">
+        <h1 class="text-3xl font-bold mb-6 text-center text-blue-700">Gestion Tensiomètre</h1>
+
+        <div class="flex gap-2 mb-6">
+            <input id="newUserName" placeholder="Nom de la personne" class="border p-2 rounded w-full">
+            <button onclick="addUser()" class="bg-blue-600 text-white px-6 py-2 rounded font-bold hover:bg-blue-700">Ajouter</button>
+        </div>
+
+        <div id="userList" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"></div>
+
+        <div id="measureSection" class="hidden border-t pt-6">
+            <h2 id="activeUserName" class="text-xl font-semibold mb-4"></h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <input id="sys" type="number" placeholder="Sys (mmHg)" class="border p-2 rounded">
+                <input id="dia" type="number" placeholder="Dia (mmHg)" class="border p-2 rounded">
+                <input id="pulse" type="number" placeholder="Pouls (bpm)" class="border p-2 rounded">
+                <button onclick="addMeasure()" class="bg-green-600 text-white p-2 rounded hover:bg-green-700">Enregistrer</button>
+            </div>
+            
+            <canvas id="bpChart" class="mb-8 max-h-64"></canvas>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead><tr class="bg-gray-200"><th>Date</th><th>Sys</th><th>Dia</th><th>Pouls</th><th>État</th></tr></thead>
+                    <tbody id="measureTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = JSON.parse(localStorage.getItem('bpApp')) || { users: [], activeUserId: null };
+        let chart = null;
+
+        function save() { localStorage.setItem('bpApp', JSON.stringify(state)); render(); }
+
+        function addUser() {
+            const name = document.getElementById('newUserName').value;
+            if(!name) return;
+            state.users.push({ id: Date.now(), name, measures: [] });
+            document.getElementById('newUserName').value = '';
+            save();
+        }
+
+        function selectUser(id) { state.activeUserId = id; render(); }
+
+        function addMeasure() {
+    const sys = parseInt(document.getElementById('sys').value);
+    const dia = parseInt(document.getElementById('dia').value);
+    const pulse = parseInt(document.getElementById('pulse').value);
+    
+    // Validation simple
+    if (!sys || !dia) return alert("Veuillez remplir les champs");
+
+    const user = state.users.find(u => u.id === state.activeUserId);
+    user.measures.push({ date: new Date().toLocaleString(), sys, dia, pulse });
+    
+    // Sauvegarde et rafraîchissement immédiat de l'interface
+    save(); 
+
+        }
+
+        function getStatus(sys, dia) {
+            if (sys < 90 || dia < 60) return { label: 'Hypotension', color: 'blue' };
+            if (sys < 120 && dia < 80) return { label: 'Normale', color: 'green' };
+            if (sys <= 139 || dia <= 89) return { label: 'Préhypertension', color: 'orange' };
+            return { label: 'Hypertension', color: 'red' };
+        }
+
+        function render() {
+            const userList = document.getElementById('userList');
+            userList.innerHTML = state.users.map(u => `
+                <button onclick="selectUser(${u.id})" class="p-3 border rounded ${state.activeUserId === u.id ? 'bg-blue-100 border-blue-500' : 'bg-white'}">
+                    ${u.name}
+                </button>
+            `).join('');
+
+            if (state.activeUserId) {
+                document.getElementById('measureSection').classList.remove('hidden');
+                const user = state.users.find(u => u.id === state.activeUserId);
+                document.getElementById('activeUserName').innerText = `Suivi de ${user.name}`;
+                
+                const tbody = document.getElementById('measureTable');
+                tbody.innerHTML = user.measures.slice().reverse().map(m => {
+                    const status = getStatus(m.sys, m.dia);
+                    return `<tr><td class="p-2 border">${m.date}</td><td class="p-2 border">${m.sys}</td><td class="p-2 border">${m.dia}</td><td class="p-2 border">${m.pulse}</td><td class="text-${status.color}-600 font-bold">${status.label}</td></tr>`;
+                }).join('');
+                
+                updateChart(user.measures);
+            }
+        }
+
+        function updateChart(measures) {
+            const ctx = document.getElementById('bpChart').getContext('2d');
+            if(chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: measures.map(m => m.date.split(',')[0]),
+                    datasets: [
+                        { label: 'Systolique', data: measures.map(m => m.sys), borderColor: 'red' },
+                        { label: 'Diastolique', data: measures.map(m => m.dia), borderColor: 'blue' }
+                    ]
+                }
+            });
+        }
+
+        render();
+    </script>
+</body>
+</html>
